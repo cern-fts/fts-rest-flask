@@ -123,6 +123,23 @@ def validate_user_argument(value, name_hint):
         )
 
 
+def validate_activity(activity):
+    """
+    Validate the activity, whose value will be used as it is.
+
+    Control characters and words starting with "-" are refused.
+    """
+
+    if any(not c.isprintable() for c in activity):
+        raise ValueError(
+            "Activity must not contain control characters! (%r)" % activity
+        )
+    if any(word.startswith("-") for word in activity.split(" ")):
+        raise ValueError(
+            'Activity must not contain words starting with "-"! (%r)' % activity
+        )
+
+
 def metadata(data, require_dict=False, name_hint=None, size_limit=None):
     try:
         metadata_obj = json.loads(json.dumps(data))

@@ -175,6 +175,11 @@ class JobBuilder:
         if isinstance(checksum, str):
             validate_user_argument(checksum, "Checksum")
 
+        # Validate activity user input for injection characters
+        activity = file_dict.get("activity", None)
+        if isinstance(activity, str):
+            validate_activity(activity)
+
         # Create one File entry per matching pair
         if self.is_bringonline:
             initial_file_state = "STAGING"

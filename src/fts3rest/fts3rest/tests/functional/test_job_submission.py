@@ -768,6 +768,32 @@ class TestJobSubmission(TestController):
         self.assertEqual(job.files[0].activity, "my-activity")
         self.assertEqual(job.files[1].activity, "my-second-activity")
 
+    def test_with_activity_containing_spaces(self):
+        """
+        Activities may contain spaces and dashes inside words (FTS-2652)
+        """
+        self.setup_gridsite_environment()
+        self.push_delegation()
+        job = {
+            "files": [
+                {
+                    "sources": ["https://source.es/file"],
+                    "destinations": ["https://dest.ch/file"],
+                    "activity": "User Subscriptions T0-Export",
+                }
+            ]
+        }
+
+        job_id = self.app.put(
+            url="/jobs",
+            content_type="application/json",
+            params=json.dumps(job),
+            status=200,
+        ).json["job_id"]
+
+        job = Session.query(Job).get(job_id)
+        self.assertEqual(job.files[0].activity, "User Subscriptions T0-Export")
+
     def test_surl_with_spaces(self):
         """
         Submit a job where the surl has spaces at the beginning and at the end

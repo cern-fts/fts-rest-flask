@@ -534,3 +534,57 @@ class TestJobInvalidSubmits(TestController):
                 params={param: "TOKEN --logDir /tmp/injected"},
             )
             self._assert_injection_refused(error, name_hint, msg=param)
+
+    def _submit_activity(self, activity):
+        self.setup_gridsite_environment()
+        self.push_delegation()
+        job = {
+            "files": [
+                {
+                    "sources": ["https://source.es/file"],
+                    "destinations": ["https://dest.ch/file"],
+                    "activity": activity,
+                }
+            ]
+        }
+        return self.app.post(
+            url="/jobs",
+            content_type="application/json",
+            params=json.dumps(job),
+            status=400,
+        ).json
+
+    def test_activity_with_option(self):
+        """
+        Words starting with "-" in the activity would inject
+        fts_url_copy options (FTS-2652)
+        """
+        for activity in [
+            "User Subscriptions --oauth-file /etc/hosts",
+            "-x",
+            "Production -v",
+        ]:
+            error = self._submit_activity(activity)
+            self.assertEqual(error["status"], "400 Bad Request")
+            self.assertTrue(
+                error["message"].startswith(
+                    "Invalid value within the request: "
+                    'Activity must not contain words starting with "-"'
+                ),
+                msg=repr(activity),
+            )
+
+    def test_activity_with_control_characters(self):
+        """
+        Tabs, newlines and other control characters are refused in the activity
+        """
+        for char in ["\t", "\n", "\r", "\x00", "\x0b"]:
+            error = self._submit_activity("User%sSubscriptions" % char)
+            self.assertEqual(error["status"], "400 Bad Request")
+            self.assertTrue(
+                error["message"].startswith(
+                    "Invalid value within the request: "
+                    "Activity must not contain control characters"
+                ),
+                msg=repr(char),
+            )
