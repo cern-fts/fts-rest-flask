@@ -147,8 +147,10 @@ class JobBuilder:
         for source, src_token in itertools.zip_longest(
             file_dict["sources"], src_tokens
         ):
-            source_url = urlparse(source.strip())
+            source = source.strip()
+            source_url = urlparse(source)
             validate_url(source_url)
+            validate_user_argument(source, "Source URL")
             if src_token is not None and not isinstance(src_token, str):
                 raise BadRequest(
                     f"Source token is not a string: type(src_token)={type(src_token)}"
@@ -157,14 +159,26 @@ class JobBuilder:
             for destination, dst_token in itertools.zip_longest(
                 file_dict["destinations"], dst_tokens
             ):
-                dest_url = urlparse(destination.strip())
+                destination = destination.strip()
+                dest_url = urlparse(destination)
                 validate_url(dest_url)
+                validate_user_argument(destination, "Destination URL")
                 if dst_token is not None and not isinstance(dst_token, str):
                     raise BadRequest(
                         f"Destination token is not a string: type(dst_token)={type(dst_token)}"
                     )
                 dst_token_id = credentials.generate_token_id(dst_token)
                 tuples.append((source_url, dest_url, src_token_id, dst_token_id))
+
+        # Validate checksum user input for injection characters
+        checksum = file_dict.get("checksum", None)
+        if isinstance(checksum, str):
+            validate_user_argument(checksum, "Checksum")
+
+        # Validate activity user input for injection characters
+        activity = file_dict.get("activity", None)
+        if isinstance(activity, str):
+            validate_activity(activity)
 
         # Create one File entry per matching pair
         if self.is_bringonline:
@@ -234,6 +248,14 @@ class JobBuilder:
                     f["file_metadata"],
                     size_limit=app.config["fts3.FileMetadataSizeLimit"],
                 )
+                # Validate issuer fields for injection characters
+                # (extracted from file metadata and passed as they are to the "fts_url_copy" process)
+                for issuer_key in ("source-issuer", "dest-issuer"):
+                    issuer = f["file_metadata"].get(issuer_key, None)
+                    if isinstance(issuer, str):
+                        validate_user_argument(
+                            issuer, "File metadata '%s'" % issuer_key
+                        )
             if f["staging_metadata"] is not None:
                 f["staging_metadata"] = metadata(
                     f["staging_metadata"],
@@ -719,6 +741,15 @@ class JobBuilder:
             raise BadRequest("'overwrite-hop' requires multihop job submission")
         if overwrite_flag in ["D", "Q"]:
             self._validate_overwrite_disk_destination(job_type, files_list)
+
+        # Validate spacetoken values for injection characters
+        # (passed as they are to the "fts_url_copy" process)
+        for param, name_hint in (
+            ("source_spacetoken", "Source space token"),
+            ("destination_spacetoken", "Destination space token"),
+        ):
+            if isinstance(self.params[param], str):
+                validate_user_argument(self.params[param], name_hint)
 
         self.job = dict(
             job_id=self.job_id,

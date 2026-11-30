@@ -1,5 +1,5 @@
 Name:           fts-rest-server
-Version:        3.14.4
+Version:        3.14.5
 Release:        1%{?dist}
 Summary:        File Transfer Service (FTS) -- Python3 HTTP API Server
 
@@ -117,6 +117,9 @@ fi
 %files selinux
 
 %changelog
+* Mon Nov 30 2026 Mihai Patrascoiu <mihai.patrascoiu@cern.ch> - 3.14.5-1
+- Security vulnerability in submission input fields
+
 * Fri Nov 13 2026 Mihai Patrascoiu <mihai.patrascoiu@cern.ch> - 3.14.4-1
 - Security vulnerability in request authorization
 - Tightened Apache configuration file

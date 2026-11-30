@@ -108,6 +108,38 @@ def validate_url(url):
         raise ValueError("Missing host (%s)" % url.geturl())
 
 
+def validate_user_argument(value, name_hint):
+    """
+    Validate user argument whose value will be used as it is.
+
+    Unchecked user input presents a risk when the value is passed
+    from the REST API to the "fts_url_copy" process.
+    """
+
+    if any(c.isspace() or not c.isprintable() for c in value):
+        raise ValueError(
+            "%s must not contain whitespace or control characters! (%r)"
+            % (name_hint, value)
+        )
+
+
+def validate_activity(activity):
+    """
+    Validate the activity, whose value will be used as it is.
+
+    Control characters and words starting with "-" are refused.
+    """
+
+    if any(not c.isprintable() for c in activity):
+        raise ValueError(
+            "Activity must not contain control characters! (%r)" % activity
+        )
+    if any(word.startswith("-") for word in activity.split(" ")):
+        raise ValueError(
+            'Activity must not contain words starting with "-"! (%r)' % activity
+        )
+
+
 def metadata(data, require_dict=False, name_hint=None, size_limit=None):
     try:
         metadata_obj = json.loads(json.dumps(data))

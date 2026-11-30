@@ -431,3 +431,160 @@ class TestJobInvalidSubmits(TestController):
             params=json.dumps(job),
             status=400,
         )
+
+    def _submit_injection(
+        self, source, destination, checksum="adler32:1234", metadata=None, params=None
+    ):
+        self.setup_gridsite_environment()
+        self.push_delegation()
+        job = {
+            "files": [
+                {
+                    "sources": [source],
+                    "destinations": [destination],
+                    "checksum": checksum,
+                }
+            ]
+        }
+        if metadata is not None:
+            job["files"][0]["metadata"] = metadata
+        if params is not None:
+            job["params"] = params
+        return self.app.post(
+            url="/jobs",
+            content_type="application/json",
+            params=json.dumps(job),
+            status=400,
+        ).json
+
+    def _assert_injection_refused(self, error, name_hint, msg=None):
+        self.assertEqual(error["status"], "400 Bad Request")
+        self.assertTrue(
+            error["message"].startswith(
+                "Invalid value within the request: %s must not contain" % name_hint
+            ),
+            msg=msg,
+        )
+
+    def test_source_with_space(self):
+        """
+        A space in the source URL would inject fts_url_copy options (FTS-2652)
+        """
+        error = self._submit_injection(
+            "https://source.es/file --logDir /tmp/injected", "https://dest.ch/file"
+        )
+        self._assert_injection_refused(error, "Source URL")
+
+    def test_destination_with_space(self):
+        """
+        A space in the destination URL would inject fts_url_copy options (FTS-2652)
+        """
+        error = self._submit_injection(
+            "https://source.es/file", "https://dest.ch/file --logDir /tmp/injected"
+        )
+        self._assert_injection_refused(error, "Destination URL")
+
+    def test_checksum_with_space(self):
+        """
+        A space in the checksum would inject fts_url_copy options (FTS-2652)
+        """
+        error = self._submit_injection(
+            "https://source.es/file",
+            "https://dest.ch/file",
+            checksum="adler32:1234 --logDir /tmp/injected",
+        )
+        self._assert_injection_refused(error, "Checksum")
+
+    def test_url_with_control_characters(self):
+        """
+        Tabs, newlines and other control characters are refused as well,
+        even though urlparse() would silently drop some of them
+        """
+        for char in ["\t", "\n", "\r", "\x00", "\x0b"]:
+            error = self._submit_injection(
+                "https://source.es/file%s--logDir" % char, "https://dest.ch/file"
+            )
+            self._assert_injection_refused(error, "Source URL", msg=repr(char))
+
+    def test_issuer_metadata_with_space(self):
+        """
+        The issuers in the file metadata are passed to fts_url_copy (FTS-2652)
+        """
+        for issuer_key in ["source-issuer", "dest-issuer"]:
+            error = self._submit_injection(
+                "https://source.es/file",
+                "https://dest.ch/file",
+                metadata={issuer_key: "https://iam.ch/ --logDir /tmp/injected"},
+            )
+            self._assert_injection_refused(
+                error, "File metadata '%s'" % issuer_key, msg=issuer_key
+            )
+
+    def test_spacetoken_with_space(self):
+        """
+        The space tokens are passed to fts_url_copy (FTS-2652)
+        """
+        for param, name_hint in [
+            ("source_spacetoken", "Source space token"),
+            ("destination_spacetoken", "Destination space token"),
+        ]:
+            error = self._submit_injection(
+                "https://source.es/file",
+                "https://dest.ch/file",
+                params={param: "TOKEN --logDir /tmp/injected"},
+            )
+            self._assert_injection_refused(error, name_hint, msg=param)
+
+    def _submit_activity(self, activity):
+        self.setup_gridsite_environment()
+        self.push_delegation()
+        job = {
+            "files": [
+                {
+                    "sources": ["https://source.es/file"],
+                    "destinations": ["https://dest.ch/file"],
+                    "activity": activity,
+                }
+            ]
+        }
+        return self.app.post(
+            url="/jobs",
+            content_type="application/json",
+            params=json.dumps(job),
+            status=400,
+        ).json
+
+    def test_activity_with_option(self):
+        """
+        Words starting with "-" in the activity would inject
+        fts_url_copy options (FTS-2652)
+        """
+        for activity in [
+            "User Subscriptions --oauth-file /etc/hosts",
+            "-x",
+            "Production -v",
+        ]:
+            error = self._submit_activity(activity)
+            self.assertEqual(error["status"], "400 Bad Request")
+            self.assertTrue(
+                error["message"].startswith(
+                    "Invalid value within the request: "
+                    'Activity must not contain words starting with "-"'
+                ),
+                msg=repr(activity),
+            )
+
+    def test_activity_with_control_characters(self):
+        """
+        Tabs, newlines and other control characters are refused in the activity
+        """
+        for char in ["\t", "\n", "\r", "\x00", "\x0b"]:
+            error = self._submit_activity("User%sSubscriptions" % char)
+            self.assertEqual(error["status"], "400 Bad Request")
+            self.assertTrue(
+                error["message"].startswith(
+                    "Invalid value within the request: "
+                    "Activity must not contain control characters"
+                ),
+                msg=repr(char),
+            )
