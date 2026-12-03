@@ -80,7 +80,41 @@ class OIDCmanager:
         issuer = self.get_token_issuer(access_token)
         log.debug("Checking client registration for issuer={}".format(issuer))
         log.debug("Supported issuers={}".format(list(self.clients.keys())))
-        return issuer in self.clients
+        return self._find_registered_issuer(issuer) is not None
+
+    @staticmethod
+    def _normalize_issuer(issuer):
+        return issuer if issuer.endswith("/") else issuer + "/"
+
+    def _find_registered_issuer(self, issuer):
+        """
+        Find the registered issuer matching the given one, ignoring a trailing slash.
+
+        Clients are keyed by the issuer published in the provider's discovery
+        document, which may or may not end with a slash (e.g.: Keycloak doesn't),
+        whereas get_token_issuer() always returns the issuer with a trailing slash.
+
+        :param issuer: issuer URL, with or without a trailing slash
+        :return: the issuer as registered (the key into self.clients and the keyjar),
+                 or None if no client is registered for it
+        """
+        if issuer in self.clients:
+            return issuer
+        normalized = self._normalize_issuer(issuer)
+        for registered_issuer in self.clients:
+            if self._normalize_issuer(registered_issuer) == normalized:
+                return registered_issuer
+        return None
+
+    def _get_client(self, issuer):
+        """
+        :return: tuple(registered issuer, client)
+        :raise ValueError: client could not be retrieved
+        """
+        registered_issuer = self._find_registered_issuer(issuer)
+        if registered_issuer is None:
+            raise ValueError("Could not retrieve client for issuer={}".format(issuer))
+        return registered_issuer, self.clients[registered_issuer]
 
     def filter_provider_keys(self, issuer, kid=None, alg=None):
         """
@@ -92,11 +126,9 @@ class OIDCmanager:
         :return: keys
         :raise ValueError: client could not be retrieved
         """
-        client = self.clients.get(issuer)
-        if client is None:
-            raise ValueError("Could not retrieve client for issuer={}".format(issuer))
+        registered_issuer, client = self._get_client(issuer)
         # List of Keys (from pyjwkest)
-        keys = client.keyjar.get_issuer_keys(issuer)
+        keys = client.keyjar.get_issuer_keys(registered_issuer)
         filtered_keys = [key for key in keys if key.kid == kid or key.alg == alg]
         if len(filtered_keys) == 0:
             return keys
@@ -109,9 +141,7 @@ class OIDCmanager:
         :param access_token: token to introspect
         :return: JSON response
         """
-        client = self.clients.get(issuer)
-        if client is None:
-            raise ValueError("Could not retrieve client for issuer={}".format(issuer))
+        _, client = self._get_client(issuer)
         if "introspection_endpoint" not in client.provider_info:
             raise Exception("Issuer does not support introspection")
         response = client.do_any(
