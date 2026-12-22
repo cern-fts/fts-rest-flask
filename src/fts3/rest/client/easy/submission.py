@@ -140,7 +140,7 @@ def add_alternative_source(transfer, alt_source):
     Returns:
         For convenience, transfer
     """
-    transfer["sources"].push_back(alt_source)
+    transfer["sources"].append(alt_source)
     return transfer
 
 
