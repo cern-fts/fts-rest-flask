@@ -39,9 +39,9 @@ def delegate(
                      (caution, as some storages will refuse these proxies)
 
     Returns:
-        The delegation ID
+        The delegation ID (empty string if no certificate)
     """
-    if context.access_method != "X509":
+    if not context.has_certificate():
         return ""
     delegator = Delegator(context)
     return delegator.delegate(

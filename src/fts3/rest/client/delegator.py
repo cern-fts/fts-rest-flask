@@ -263,6 +263,12 @@ class Delegator(object):
         delegate_when_lifetime_lt=timedelta(hours=2),
         legacy_mode=False,
     ):
+        if (
+            self.context.access_method != "oauth2"
+            and not self.context.has_certificate()
+        ):
+            raise ClientError("No user certificate available for delegation")
+
         try:
             delegation_id = self._get_delegation_id()
             log.debug("Delegation ID: " + delegation_id)

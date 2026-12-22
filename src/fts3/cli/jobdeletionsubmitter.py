@@ -134,9 +134,9 @@ class JobDeletionSubmitter(Base):
             return self.args
 
     def _do_submit(self, context):
-
-        delegator = Delegator(context)
-        delegator.delegate(timedelta(minutes=self.options.proxy_lifetime))
+        if context.has_certificate():
+            delegator = Delegator(context)
+            delegator.delegate(timedelta(minutes=self.options.proxy_lifetime))
 
         submitter = Submitter(context)
 
